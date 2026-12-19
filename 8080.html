@@ -57,8 +57,8 @@ textarea{width:100%;height:150px;resize:vertical;display:block}
 </head>
 <body>
 <div class="wrap">
-<!-- <h1>8080.js</h1> -->
-<!-- <p class="sub">Front panel, registers, disassembly and memory for the 8080.js emulator.</p> -->
+<h1>8080.js</h1>
+<p class="sub">Front panel, registers, disassembly and memory for the 8080.js emulator.</p>
 <div class="fp"><svg id="altair" viewBox="0 0 1100 470" role="img" aria-label="Front panel with status, address and data lights, sense switches and control switches"></svg></div>
 <div class="grid">
  <div>
@@ -80,8 +80,8 @@ textarea{width:100%;height:150px;resize:vertical;display:block}
    <div class="dis" id="dis"></div>
   </div>
   <div class="box" style="margin-top:14px">
-   <h2>PORT 0 OUTPUT (OUT 00 PRINTS A CHARACTER)</h2>
-   <pre id="out"></pre>
+   <h2>CONSOLE · CLICK HERE AND TYPE · IN 11 READS KEYS, OUT 11 PRINTS</h2>
+   <pre id="out" tabindex="0" aria-label="Console: type to send keys to the program"></pre>
   </div>
  </div>
 </div>
@@ -113,8 +113,10 @@ C3 03 00  ; JMP 0003
   <label>AT <input id="org" type="text" value="0000" maxlength="4" aria-label="Load address in hex"></label>
   <button id="bLoad">LOAD + RESET</button>
   <button id="bClear">CLEAR RAM</button>
+  <button id="sHello">SAMPLE: HELLO</button>
+  <button id="sDice">SAMPLE: DICE</button>
  </div>
- <div class="hint">Keys: S = step, Space = run / stop. Panel: flip sense switches, then EXAMINE / DEPOSIT (up = this, down = NEXT). Memory is 64 KB, IN returns 0.</div>
+ <div class="hint">Keys: S = step, Space = run / stop. Panel: flip sense switches, then EXAMINE / DEPOSIT (up = this, down = NEXT). Ports: IN FF = sense switches A15-A8, IN 10 = console status, IN 11 = key, OUT 11 (or OUT 00) = print.</div>
 </div>
 </div>
 
@@ -159,10 +161,15 @@ var $=function(i){return document.getElementById(i)},NS="http://www.w3.org/2000/
 var mem=new Uint8Array(65536),bp={},halted=false,running=false,skipBp=false,note="",act={},fLo=0,fHi=0,cSp=0,inte=false,protect=false,power=true;
 var h2=function(n){return(n&255).toString(16).toUpperCase().padStart(2,"0")},h4=function(n){return(n&65535).toString(16).toUpperCase().padStart(4,"0")};
 var out=$("out");
+var kq=[];
 var stk=function(a){if(a>=cSp-2&&a<=cSp+1)act.s=1};
 CPU8080.init(function(a,v){a&=65535;mem[a]=v&255;act.w=1;stk(a)},
  function(a){a&=65535;if(a<fLo||a>fHi){act.r=1;stk(a)}return mem[a]},function(){},
- function(p,v){act.o=1;if((p&255)===0)out.textContent+=v===10?"\n":String.fromCharCode(v&255)},function(){act.i=1;return 0});
+ function(p,v){act.o=1;p&=255;if((p===0||p===0x11)&&v!==13)out.textContent+=v===10?"\n":String.fromCharCode(v&255)},function(p){act.i=1;p&=255;
+  if(p===0xFF)return word()>>8;          /* sense switches A15-A8 */
+  if(p===0x10)return(kq.length?1:0)|2;   /* console status: bit0 RX ready, bit1 TX ready */
+  if(p===0x11)return kq.length?kq.shift():0;
+  return 0});
 
 /* ---- SVG panel ---- */
 var svg=$("panel");
@@ -301,6 +308,28 @@ document.addEventListener("keydown",function(e){
  if(e.key==="s"||e.key==="S"){$("bStep").click()}
  else if(e.key===" "){e.preventDefault();$("bRun").click()}
 });
+var SAMPLES={hello:$("src").value,dice:`0E 00      ; MVI C,0      counter
+0C        ; INR C        count 1,2,3,4,5,6...
+79        ; MOV A,C
+FE 06     ; CPI 06
+C2 0B 00  ; JNZ 000B
+0E 00     ; MVI C,0      ...and wrap back to 0
+DB 10     ; IN 10        console status
+E6 01     ; ANI 01       key waiting?
+CA 02 00  ; JZ 0002      no: keep counting
+DB 11     ; IN 11        yes: take the key
+79        ; MOV A,C      counter value is the roll
+C6 31     ; ADI 31       0..5 -> '1'..'6'
+D3 11     ; OUT 11       print it
+3E 0A     ; MVI A,0A
+D3 11     ; OUT 11       newline
+C3 02 00  ; JMP 0002     roll again`};
+$("sHello").onclick=function(){$("src").value=SAMPLES.hello;$("bLoad").click()};
+$("sDice").onclick=function(){$("src").value=SAMPLES.dice;$("bLoad").click()};
+out.addEventListener("keydown",function(e){
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ var c=e.key==="Enter"?13:e.key==="Backspace"?8:e.key.length===1?e.key.charCodeAt(0):0;
+ if(c){e.preventDefault();kq.push(c&127)}});
 $("bLoad").click();
 })();
 </script>
